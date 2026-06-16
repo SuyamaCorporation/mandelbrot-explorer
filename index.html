@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>マンデルブロ集合 Explorer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
+  canvas { background: #000; max-width: 100%; height: auto; image-rendering: pixelated; cursor: crosshair; }
+  input[type="range"] { width: 100%; }
+  :focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+  .num-input { background: rgb(31,41,55); color: white; padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid rgb(75,85,99); }
+</style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+<header class="bg-gray-800 border-b border-gray-700 p-4">
+  <h1 class="text-2xl font-bold">マンデルブロ集合 Explorer</h1>
+  <p class="text-sm text-gray-400 mt-1">z_{n+1} = z_n² + c の力学系（c は画素対応・公知数学）</p>
+</header>
+
+<main class="container mx-auto p-4 flex flex-col lg:flex-row gap-4">
+  <section class="flex-shrink-0 flex flex-col items-center">
+    <canvas id="canvas" width="600" height="600" class="rounded shadow-lg border border-gray-700" aria-label="マンデルブロ描画"></canvas>
+    <div class="mt-3 text-xs text-gray-400 text-center">
+      <div>クリック=中心移動 / Shift+クリック=ズームイン / Alt+クリック=ズームアウト</div>
+      <div id="coord" class="font-mono mt-1"></div>
+      <div id="status" class="font-mono mt-1 text-cyan-400"></div>
+    </div>
+    <div class="flex gap-2 mt-3 flex-wrap justify-center">
+      <button id="btn-png" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded">PNG 出力</button>
+      <button id="btn-share" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded">共有 URL</button>
+      <button id="btn-bookmark" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 rounded">ブックマーク</button>
+      <button id="btn-reset" class="px-4 py-2 bg-red-600 hover:bg-red-700 rounded">リセット</button>
+    </div>
+  </section>
+
+  <section class="flex-1 space-y-4">
+    <div class="bg-gray-800 rounded p-4 border border-gray-700">
+      <h2 class="font-semibold mb-3">反復回数</h2>
+      <div class="grid grid-cols-4 gap-2">
+        <button data-iter="100" class="iter-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">100</button>
+        <button data-iter="500" class="iter-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">500</button>
+        <button data-iter="1000" class="iter-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">1000</button>
+        <button data-iter="2000" class="iter-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">2000</button>
+      </div>
+    </div>
+
+    <div class="bg-gray-800 rounded p-4 border border-gray-700">
+      <h2 class="font-semibold mb-3">配色</h2>
+      <div class="grid grid-cols-3 gap-2">
+        <button data-pal="rainbow" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">虹</button>
+        <button data-pal="fire" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">火</button>
+        <button data-pal="ocean" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">海</button>
+        <button data-pal="forest" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">森</button>
+        <button data-pal="gray" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">グレー</button>
+        <button data-pal="electric" class="pal-btn px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">電気</button>
+      </div>
+    </div>
+
+    <div class="bg-gray-800 rounded p-4 border border-gray-700">
+      <h2 class="font-semibold mb-3">中心・スケール（手動）</h2>
+      <div class="space-y-2">
+        <div>
+          <label class="flex justify-between text-sm">
+            <span>中心 x (実部)</span>
+            <input id="cx-num" type="number" step="0.0001" class="num-input w-40 text-right" aria-label="中心実部">
+          </label>
+        </div>
+        <div>
+          <label class="flex justify-between text-sm">
+            <span>中心 y (虚部)</span>
+            <input id="cy-num" type="number" step="0.0001" class="num-input w-40 text-right" aria-label="中心虚部">
+          </label>
+        </div>
+        <div>
+          <label class="flex justify-between text-sm mb-1">
+            <span>ズーム log10</span>
+            <span id="zoom-display" class="font-mono text-xs"></span>
+          </label>
+          <input id="zoom" type="range" min="0" max="14" step="0.1" value="0" aria-label="ズーム">
+        </div>
+        <button id="btn-apply" class="w-full px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm">適用</button>
+      </div>
+    </div>
+
+    <div class="bg-gray-800 rounded p-4 border border-gray-700">
+      <h2 class="font-semibold mb-2">名所プリセット</h2>
+      <div class="grid grid-cols-2 gap-2" id="preset-grid"></div>
+    </div>
+
+    <div class="bg-gray-800 rounded p-4 border border-gray-700">
+      <h2 class="font-semibold mb-2">ブックマーク（5地点）</h2>
+      <div id="bookmarks" class="space-y-1"></div>
+    </div>
+
+    <div class="bg-gray-800 rounded p-4 border border-gray-700 text-xs text-gray-400">
+      <p>マンデルブロ集合は B. Mandelbrot 1980 公知。z_0=0 から z_{n+1}=z_n²+c で発散しない c の集合。</p>
+      <p class="mt-1">外部送信ゼロ・localStorage 永続化のみ。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const PREFIX = 'app677_';
+const cvs = document.getElementById('canvas');
+const ctx = cvs.getContext('2d');
+const W = cvs.width, H = cvs.height;
+
+const PRESETS = [
+  {label:'初期全景', cx:-0.5, cy:0, scale:3},
+  {label:'触手 (-0.745, 0.1)', cx:-0.745, cy:0.105, scale:0.05},
+  {label:'シーホース峡谷', cx:-0.75, cy:0.10, scale:0.02},
+  {label:'メインカーディオイド', cx:-0.16, cy:0.0, scale:1.5},
+  {label:'マイニ・ブロ', cx:-1.75, cy:0, scale:0.1},
+  {label:'渦巻 (0.275, 0.5)', cx:0.275, cy:0.5, scale:0.05},
+];
+
+let state = {
+  cx: -0.5, cy: 0, scale: 3, iter: 500, pal: 'rainbow',
+};
+
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(PREFIX+'state'));
+    if (s) Object.assign(state, s);
+  } catch(e){}
+  const u = new URL(location.href);
+  if (u.searchParams.has('cx')) state.cx = parseFloat(u.searchParams.get('cx'));
+  if (u.searchParams.has('cy')) state.cy = parseFloat(u.searchParams.get('cy'));
+  if (u.searchParams.has('s'))  state.scale = parseFloat(u.searchParams.get('s'));
+  if (u.searchParams.has('it')) state.iter = parseInt(u.searchParams.get('it'),10);
+  if (u.searchParams.has('p'))  state.pal = u.searchParams.get('p');
+}
+
+function saveState() {
+  localStorage.setItem(PREFIX+'state', JSON.stringify(state));
+}
+
+function palette(name, t) {
+  switch(name) {
+    case 'rainbow':  return [Math.floor(255*Math.abs(Math.sin(t*6.28))), Math.floor(255*Math.abs(Math.sin(t*6.28+2.1))), Math.floor(255*Math.abs(Math.sin(t*6.28+4.2)))];
+    case 'fire':     return [Math.floor(255*t), Math.floor(160*t*t), Math.floor(40*t*t*t)];
+    case 'ocean':    return [Math.floor(40*t*t), Math.floor(120*t), Math.floor(255*t)];
+    case 'forest':   return [Math.floor(60*t), Math.floor(200*t), Math.floor(60*t*t)];
+    case 'gray':     return [Math.floor(255*t), Math.floor(255*t), Math.floor(255*t)];
+    case 'electric': return [Math.floor(180*t), Math.floor(255*t*t), 255];
+    default: return [255,255,255];
+  }
+}
+
+let rendering = false;
+async function render() {
+  if (rendering) return;
+  rendering = true;
+  const t0 = performance.now();
+  document.getElementById('status').textContent = '描画中…';
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const halfScale = state.scale / 2;
+  // progressive: draw in rows, yield periodically
+  let y = 0;
+  const rowsPerChunk = 20;
+  await new Promise(resolve => {
+    const chunk = () => {
+      const end = Math.min(H, y + rowsPerChunk);
+      for (; y < end; y++) {
+        for (let x=0; x<W; x++) {
+          const cr = state.cx + (x/W - 0.5) * state.scale;
+          const ci = state.cy + (y/H - 0.5) * state.scale;
+          let zr = 0, zi = 0;
+          let n = 0;
+          while (n < state.iter && zr*zr + zi*zi < 4) {
+            const nzr = zr*zr - zi*zi + cr;
+            zi = 2*zr*zi + ci;
+            zr = nzr;
+            n++;
+          }
+          const idx = (y*W + x) * 4;
+          if (n === state.iter) {
+            data[idx]=0; data[idx+1]=0; data[idx+2]=0; data[idx+3]=255;
+          } else {
+            // smooth coloring
+            const sm = n + 1 - Math.log(Math.log(Math.sqrt(zr*zr+zi*zi)+1e-9)+1e-9) / Math.log(2);
+            const t = (sm / state.iter) % 1;
+            const rgb = palette(state.pal, t);
+            data[idx]=rgb[0]; data[idx+1]=rgb[1]; data[idx+2]=rgb[2]; data[idx+3]=255;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      if (y < H) {
+        requestAnimationFrame(chunk);
+      } else {
+        resolve();
+      }
+    };
+    chunk();
+  });
+  const dt = (performance.now() - t0).toFixed(0);
+  document.getElementById('status').textContent = `描画完了 ${dt}ms (iter=${state.iter})`;
+  rendering = false;
+}
+
+function syncControls() {
+  document.getElementById('cx-num').value = state.cx;
+  document.getElementById('cy-num').value = state.cy;
+  document.getElementById('zoom').value = (-Math.log10(state.scale/3)).toFixed(2);
+  document.getElementById('zoom-display').textContent = (state.scale).toExponential(2);
+}
+
+cvs.addEventListener('click', e => {
+  const rect = cvs.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top) / rect.height;
+  const cr = state.cx + (x - 0.5) * state.scale;
+  const ci = state.cy + (y - 0.5) * state.scale;
+  state.cx = cr; state.cy = ci;
+  if (e.shiftKey) state.scale /= 4;
+  else if (e.altKey) state.scale *= 4;
+  syncControls();
+  saveState();
+  render();
+});
+
+cvs.addEventListener('mousemove', e => {
+  const rect = cvs.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top) / rect.height;
+  const cr = state.cx + (x - 0.5) * state.scale;
+  const ci = state.cy + (y - 0.5) * state.scale;
+  document.getElementById('coord').textContent =
+    `c = ${cr.toFixed(6)} + ${ci.toFixed(6)}i`;
+});
+
+document.querySelectorAll('.iter-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    state.iter = parseInt(b.dataset.iter, 10);
+    saveState();
+    render();
+  });
+});
+document.querySelectorAll('.pal-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    state.pal = b.dataset.pal;
+    saveState();
+    render();
+  });
+});
+
+document.getElementById('btn-apply').addEventListener('click', () => {
+  state.cx = parseFloat(document.getElementById('cx-num').value) || state.cx;
+  state.cy = parseFloat(document.getElementById('cy-num').value) || state.cy;
+  const z = parseFloat(document.getElementById('zoom').value);
+  state.scale = 3 * Math.pow(10, -z);
+  syncControls();
+  saveState();
+  render();
+});
+
+document.getElementById('btn-png').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = cvs.toDataURL('image/png');
+  a.download = `mandelbrot-${state.cx.toFixed(4)}_${state.cy.toFixed(4)}.png`;
+  a.click();
+});
+
+document.getElementById('btn-share').addEventListener('click', () => {
+  const u = new URL(location.href);
+  u.searchParams.set('cx', state.cx);
+  u.searchParams.set('cy', state.cy);
+  u.searchParams.set('s', state.scale);
+  u.searchParams.set('it', state.iter);
+  u.searchParams.set('p', state.pal);
+  navigator.clipboard?.writeText(u.toString()).catch(()=>{});
+  prompt('共有 URL（コピーされました）:', u.toString());
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  state = {cx:-0.5, cy:0, scale:3, iter:500, pal:'rainbow'};
+  syncControls();
+  saveState();
+  render();
+});
+
+document.getElementById('btn-bookmark').addEventListener('click', () => {
+  const bm = JSON.parse(localStorage.getItem(PREFIX+'bookmarks') || '[]');
+  bm.unshift({...state, ts: Date.now()});
+  if (bm.length > 5) bm.pop();
+  localStorage.setItem(PREFIX+'bookmarks', JSON.stringify(bm));
+  renderBookmarks();
+});
+
+function renderBookmarks() {
+  const div = document.getElementById('bookmarks');
+  const bm = JSON.parse(localStorage.getItem(PREFIX+'bookmarks') || '[]');
+  div.innerHTML = '';
+  bm.forEach((b, idx) => {
+    const row = document.createElement('div');
+    row.className = 'flex justify-between items-center bg-gray-700 rounded px-2 py-1 text-xs';
+    row.innerHTML = `
+      <span class="font-mono cursor-pointer flex-1">${b.cx.toFixed(4)}, ${b.cy.toFixed(4)} (×${(3/b.scale).toExponential(1)})</span>
+      <button data-idx="${idx}" class="text-red-400 ml-2">×</button>
+    `;
+    row.querySelector('span').addEventListener('click', () => {
+      Object.assign(state, b);
+      syncControls();
+      saveState();
+      render();
+    });
+    row.querySelector('button').addEventListener('click', e => {
+      e.stopPropagation();
+      bm.splice(idx, 1);
+      localStorage.setItem(PREFIX+'bookmarks', JSON.stringify(bm));
+      renderBookmarks();
+    });
+    div.appendChild(row);
+  });
+}
+
+const presetGrid = document.getElementById('preset-grid');
+PRESETS.forEach(p => {
+  const b = document.createElement('button');
+  b.className = 'px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs text-left';
+  b.textContent = p.label;
+  b.addEventListener('click', () => {
+    state.cx = p.cx; state.cy = p.cy; state.scale = p.scale;
+    syncControls(); saveState(); render();
+  });
+  presetGrid.appendChild(b);
+});
+
+loadState();
+syncControls();
+renderBookmarks();
+render();
+</script>
+</body>
+</html>
